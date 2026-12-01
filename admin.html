@@ -422,6 +422,27 @@ async function handleFile(inp,type,idx){
 }
 
 /* ---- GITHUB LOAD/SAVE ---- */
+function applyLoadedData(data){
+  noticias=(data.noticias||[]).map(function(n){return Object.assign({editoria:"locais",titulo:"",resumo:"",texto:"",foto:"",autor:"Redação 11hr",hora:"Hoje, 10h",link:""},n)});
+  anuncios=(data.anuncios||[]).map(function(a){return Object.assign({foto:"",link:"",alvo:"todas"},a)});
+}
+
+async function loadPublicData(){
+  var urls=["data.json?v="+Date.now(),"https://raw.githubusercontent.com/"+OWNER+"/"+REPO+"/"+BRANCH+"/"+FILE+"?v="+Date.now()];
+  for(var i=0;i<urls.length;i++){
+    try{
+      var r=await fetch(urls[i]);
+      if(!r.ok)continue;
+      var data=await r.json();
+      applyLoadedData(data);
+      $("hstatus").textContent="Modo visualização";
+      renderNoticias();renderAnuncios();setDirty(false);
+      return true;
+    }catch(e){}
+  }
+  return false;
+}
+
 async function loadFromGitHub(){
   $("hstatus").textContent="Carregando…";
   try{
@@ -430,8 +451,7 @@ async function loadFromGitHub(){
     var raw=atob(info.content.replace(/\n/g,""));
     var text=decodeURIComponent(raw.split("").map(function(c){return"%"+("00"+c.charCodeAt(0).toString(16)).slice(-2)}).join(""));
     var data=JSON.parse(text);
-    noticias=(data.noticias||[]).map(function(n){return Object.assign({editoria:"locais",titulo:"",resumo:"",texto:"",foto:"",autor:"Redação 11hr",hora:"Hoje, 10h",link:""},n)});
-    anuncios=(data.anuncios||[]).map(function(a){return Object.assign({foto:"",link:"",alvo:"todas"},a)});
+    applyLoadedData(data);
   }catch(e){
     if(String(e).includes("404")){
       currentSha="";
@@ -444,6 +464,10 @@ async function loadFromGitHub(){
 }
 
 async function saveToGitHub(){
+  if(!token()){
+    alert("❌ Sem token GitHub.\n\nPara publicar alterações, clique em 'Sair' e entre informando seu Token GitHub (ghp_... ou github_pat_...).");
+    return;
+  }
   $("btn-pub").disabled=true;$("hstatus").textContent="Publicando…";
   try{
     var json=JSON.stringify({noticias:noticias,anuncios:anuncios},null,2);
@@ -557,8 +581,9 @@ async function init(){
   if(!localStorage.getItem("11hr_auth")){$("setup").style.display="flex";$("painel").style.display="none";return}
   $("setup").style.display="none";$("painel").style.display="flex";
   if(!token()){
-    $("hstatus").textContent="";
-    renderNoticias();renderAnuncios();
+    var loaded=await loadPublicData();
+    if(!loaded){$("hstatus").textContent="";renderNoticias();renderAnuncios();}
+    toast("Modo visualização: informe um Token GitHub ao entrar para publicar.","ok");
     return;
   }
   try{
@@ -568,13 +593,15 @@ async function init(){
     var es=String(e);
     if(es.includes("401")||es.includes("403")){
       localStorage.removeItem("11hr_tok");
-      toast("Token inválido. Clique Sair e entre com token válido.","err");
+      await loadPublicData();
+      toast("Token expirado ou inválido — notícias carregadas só para visualização. Clique em Sair para atualizar o token.","err");
     }else if(es.includes("404")){
       toast("Nenhum conteúdo publicado ainda. Adicione notícias!","ok");
+      renderNoticias();renderAnuncios();
     }else{
+      await loadPublicData();
       toast("Aviso: "+e.message,"err");
     }
-    renderNoticias();renderAnuncios();
   }
 }
 
