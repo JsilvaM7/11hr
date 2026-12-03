@@ -223,7 +223,7 @@ img.ph{width:100%;object-fit:cover;display:block;padding:0}
 
 <script>
 var EDS=[["locais","Notícias locais"],["politica","Política"],["dinheiro","Dinheiro"],["negocios","Negócios"],["esportes","Esportes"],["turismo","Turismo"],["entretenimento","Entretenimento"],["cultura","Cultura"]];
-var rows=[], ads=[];
+var rows=[], ads=[], geralAds=[], lastAdSection="inicio", lastAdTitle=null, lastAdHour=-1;
 var $=function(i){return document.getElementById(i)};
 var tabs=$("tabs"), view=$("view");
 
@@ -358,24 +358,40 @@ function copyLink(btn,url){
   }
 }
 
-/* Anúncios: alvo="todas" → qualquer página, alvo=título → só naquela notícia */
+/* Hora de Brasília (0..23) para rotação sincronizada de 1h nos 3 sistemas */
+function brtHourIndex(){return ((Math.floor((Date.now()-3*3600000)/3600000)%24)+24)%24;}
+
+/* Anúncios: matéria específica → geral (troca a cada hora, máx 24) → todas */
 function updateAd(section,articleTitle){
-  if(!ads.length){$("ad-widget").classList.add("hidden-ad");return}
-  var list;
+  lastAdSection=section||"inicio";
+  lastAdTitle=articleTitle||null;
+  var hr=brtHourIndex();
+  lastAdHour=hr;
+  var list=[];
   if(articleTitle){
-    list=ads.filter(function(a){return(a.alvo||"todas").trim()===articleTitle});
-    if(!list.length)list=ads.filter(function(a){return(a.alvo||"todas").trim()==="todas"});
-  }else{
-    list=ads.filter(function(a){return(a.alvo||"todas").trim()==="todas"});
+    list=ads.filter(function(a){return(a.alvo||"todas").trim()===articleTitle&&okUrl(a.foto)});
+  }
+  if(!list.length&&geralAds.length){
+    list=geralAds;
+  }
+  if(!list.length){
+    list=ads.filter(function(a){return(a.alvo||"todas").trim()==="todas"&&okUrl(a.foto)});
   }
   if(!list.length){$("ad-widget").classList.add("hidden-ad");return}
-  var ad=list[Math.floor(Math.random()*list.length)];
-  if(okUrl(ad.foto)){
+  var ad=list[hr%list.length];
+  if(ad&&okUrl(ad.foto)){
     $("ad-img").src=ad.foto;
-    $("ad-link").href=okUrl(ad.link)?ad.link:"#";
+    var lnk=$("ad-link");
+    if(okUrl(ad.link)){lnk.href=ad.link;lnk.target="_blank";lnk.rel="noopener noreferrer";lnk.onclick=null;}
+    else{lnk.href="#";lnk.removeAttribute("target");lnk.onclick=function(e){e.preventDefault();};}
     $("ad-widget").classList.remove("hidden-ad");
   }else{$("ad-widget").classList.add("hidden-ad")}
 }
+
+setInterval(function(){
+  var hr=brtHourIndex();
+  if(hr!==lastAdHour){updateAd(lastAdSection,lastAdTitle);}
+},30000);
 
 /* Ad top-right toggle */
 var adCol=false;
@@ -416,6 +432,7 @@ fetch("data.json?v="+Date.now())
   .then(function(data){
     rows=(data.noticias||[]).map(function(n,i){return{ed:n.editoria||"locais",t:n.titulo||"",r:n.resumo||"",x:n.texto||"",f:n.foto||"",a:n.autor||"Redação 11hr",h:n.hora||"",l:n.link||"",num:i+1}});
     ads=(data.anuncios||[]).map(function(a){return{foto:a.foto||"",link:a.link||"",alvo:a.alvo||"todas"}});
+    geralAds=(data.anuncios_geral||[]).filter(function(g){return okUrl(g.foto)}).slice(0,24).map(function(g){return{foto:g.foto||"",link:g.link||""}});
     route();
   })
   .catch(function(e){

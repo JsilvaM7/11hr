@@ -202,13 +202,38 @@ td textarea{min-height:56px}
 
     <!-- ANÚNCIOS -->
     <div id="sec-anuncios" style="display:none">
+      <!-- PUBLICIDADE GERAL (TODOS OS 3 SISTEMAS — MÁX 24 IMAGENS / TROCA A CADA HORA) -->
+      <div style="background:#fff;border:2px solid var(--accent);border-radius:12px;padding:16px;margin-bottom:24px;box-shadow:0 2px 10px rgba(20,33,61,.06)">
+        <div class="sec-header" style="margin-bottom:8px;flex-wrap:wrap">
+          <h2 style="margin:0">🌐 Publicidade Geral (11hr + Scrap BIS1 + Agenda)</h2>
+          <span id="geral-count-badge" style="background:var(--mast);color:var(--accent);font:700 12px var(--head);padding:4px 10px;border-radius:999px">0 / 24 imagens</span>
+          <button class="btn-add" id="btn-add-geral" onclick="addAnuncioGeral()" style="margin-left:auto">+ Adicionar imagem (Geral)</button>
+        </div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px">
+          Máximo de <b>24 imagens</b>. Os anúncios exibem o mesmo banner do 11hr nos <b>3 sistemas</b> (11hr, Scrap BIS1 e Agenda) e <b>trocam automaticamente a cada hora</b> seguindo a ordem abaixo.
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th class="td-ord"></th>
+              <th class="td-num">Hora</th>
+              <th style="min-width:220px">Foto do anúncio</th>
+              <th style="min-width:200px">Link ao clicar (opcional)</th>
+              <th class="td-act"></th>
+            </tr></thead>
+            <tbody id="tb-anu-geral"></tbody>
+          </table>
+          <div class="empty" id="empty-anu-geral" style="display:none">Nenhuma imagem na Publicidade Geral ainda. Clique em "+ Adicionar imagem (Geral)" (até 24 imagens).</div>
+        </div>
+      </div>
+
       <div class="sec-header">
-        <h2>Anúncios</h2>
+        <h2>📰 Anúncios específicos do 11hr</h2>
         <button class="btn-add" onclick="addAnuncio()">+ Novo anúncio</button>
       </div>
       <p style="font-size:13px;color:var(--muted);margin-bottom:14px">
-        Anúncios aparecem no canto inferior direito do site. O visitante pode recolher clicando na seta ▼.
-        Em <b>Onde aparece</b> escolha <b>Todas as páginas</b> ou uma editoria específica.
+        Anúncios aparecem no canto superior direito do 11hr. O visitante pode recolher clicando na seta ▾.
+        Em <b>Onde aparece</b> escolha <b>Todas as páginas</b> ou uma editoria/notícia específica.
       </p>
       <div class="tbl-wrap">
         <table>
@@ -309,7 +334,8 @@ td textarea{min-height:56px}
 <script>
 var OWNER="JsilvaM7", REPO="11hr", BRANCH="main", FILE="data.json";
 var EDS=[["locais","Notícias locais"],["politica","Política"],["dinheiro","Dinheiro"],["negocios","Negócios"],["esportes","Esportes"],["turismo","Turismo"],["entretenimento","Entretenimento"],["cultura","Cultura"]];
-var noticias=[], anuncios=[], currentSha="", dirty=false;
+var MAX_GERAL_ADS=24;
+var noticias=[], anuncios=[], anunciosGeral=[], currentSha="", dirty=false;
 
 function $(id){return document.getElementById(id)}
 function esc(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}
@@ -407,9 +433,11 @@ function fotoCell(url, type, idx){
 
 function triggerUpload(type,idx){$("file-"+type+"-"+idx).click()}
 
+function listByType(type){return type==="n"?noticias:type==="g"?anunciosGeral:anuncios}
+
 function setFotoUrl(inp,type,idx){
   var url=inp.value.trim();
-  if(type==="n"){noticias[idx].foto=url}else{anuncios[idx].foto=url}
+  listByType(type)[idx].foto=url;
   setDirty(true);
   var pw=$("prevwrap-"+type+"-"+idx), pv=$("prev-"+type+"-"+idx);
   if(url){pw.className="foto-prev-wrap show";pv.src=url}else{pw.className="foto-prev-wrap"}
@@ -418,7 +446,7 @@ function setFotoUrl(inp,type,idx){
 function hidePrev(type,idx){$("prevwrap-"+type+"-"+idx).className="foto-prev-wrap"}
 
 function clearFoto(type,idx){
-  if(type==="n"){noticias[idx].foto=""}else{anuncios[idx].foto=""}
+  listByType(type)[idx].foto="";
   setDirty(true);
   var row=$("prevwrap-"+type+"-"+idx).parentElement;
   row.querySelector("input").value="";
@@ -431,7 +459,7 @@ async function handleFile(inp,type,idx){
   btn.disabled=true;prog.style.display="block";
   try{
     var url=await uploadFoto(file,function(msg){prog.textContent=msg});
-    if(type==="n"){noticias[idx].foto=url}else{anuncios[idx].foto=url}
+    listByType(type)[idx].foto=url;
     setDirty(true);
     /* update UI */
     var urlInp=btn.parentElement.querySelector("input");
@@ -453,6 +481,7 @@ async function handleFile(inp,type,idx){
 function applyLoadedData(data){
   noticias=(data.noticias||[]).map(function(n){return Object.assign({editoria:"locais",titulo:"",resumo:"",texto:"",foto:"",autor:"Redação 11hr",hora:"Hoje, 10h",link:""},n)});
   anuncios=(data.anuncios||[]).map(function(a){return Object.assign({foto:"",link:"",alvo:"todas"},a)});
+  anunciosGeral=(data.anuncios_geral||[]).slice(0,MAX_GERAL_ADS).map(function(g){return Object.assign({foto:"",link:""},g)});
 }
 
 async function loadPublicData(){
@@ -464,7 +493,7 @@ async function loadPublicData(){
       var data=await r.json();
       applyLoadedData(data);
       $("hstatus").textContent="Modo visualização";
-      renderNoticias();renderAnuncios();setDirty(false);
+      renderNoticias();renderAnuncios();renderAnunciosGeral();setDirty(false);
       return true;
     }catch(e){}
   }
@@ -483,12 +512,12 @@ async function loadFromGitHub(){
   }catch(e){
     if(String(e).includes("404")){
       currentSha="";
-      noticias=[];anuncios=[];
+      noticias=[];anuncios=[];anunciosGeral=[];
       toast("Arquivo data.json não encontrado. Crie sua primeira notícia!","ok");
     }else throw e;
   }
   $("hstatus").textContent="";
-  renderNoticias();renderAnuncios();setDirty(false);
+  renderNoticias();renderAnuncios();renderAnunciosGeral();setDirty(false);
 }
 
 async function saveToGitHub(){
@@ -498,7 +527,7 @@ async function saveToGitHub(){
   }
   $("btn-pub").disabled=true;$("hstatus").textContent="Publicando…";
   try{
-    var json=JSON.stringify({noticias:noticias,anuncios:anuncios},null,2);
+    var json=JSON.stringify({noticias:noticias,anuncios:anuncios,anuncios_geral:anunciosGeral.slice(0,MAX_GERAL_ADS)},null,2);
     var b64=btoa(unescape(encodeURIComponent(json)));
     /* Buscar SHA mais recente antes de salvar */
     try{
@@ -569,6 +598,35 @@ function moveNtoPos(i,inp){
   renderNoticias();setDirty(true);
 }
 
+/* ---- RENDER ANÚNCIOS GERAIS (MÁX 24) ---- */
+function renderAnunciosGeral(){
+  var tb=$("tb-anu-geral"), empty=$("empty-anu-geral"), badge=$("geral-count-badge"), btn=$("btn-add-geral");
+  if(!tb)return;
+  if(badge) badge.textContent=anunciosGeral.length+" / "+MAX_GERAL_ADS+" imagens";
+  if(btn) btn.disabled=anunciosGeral.length>=MAX_GERAL_ADS;
+  if(!anunciosGeral.length){tb.innerHTML="";if(empty)empty.style.display="block";return}
+  if(empty)empty.style.display="none";
+  tb.innerHTML=anunciosGeral.map(function(g,i){
+    var hh=String(i).padStart(2,"0")+"h";
+    return '<tr>'+
+      '<td class="td-ord"><div class="ord-btns"><button class="ord-btn" onclick="moveG('+i+',-1)">▲</button><button class="ord-btn" onclick="moveG('+i+',1)">▼</button></div></td>'+
+      '<td class="td-num"><span style="display:inline-block;background:var(--mast);color:var(--accent);font:700 11px var(--head);padding:4px 7px;border-radius:6px" title="Slot #'+(i+1)+'">'+hh+'</span></td>'+
+      '<td>'+fotoCell(g.foto,"g",i)+'</td>'+
+      '<td><input value="'+esc(g.link)+'" oninput="setG('+i+',\'link\',this.value)" placeholder="https://site-do-cliente.com.br"></td>'+
+      '<td class="td-act"><button class="btn-del" onclick="delG('+i+')">✕</button></td>'+
+    '</tr>';
+  }).join("");
+}
+
+function setG(i,k,v){anunciosGeral[i][k]=v;setDirty(true)}
+function addAnuncioGeral(){
+  if(anunciosGeral.length>=MAX_GERAL_ADS){toast("Limite máximo de "+MAX_GERAL_ADS+" imagens atingido!","err");return;}
+  anunciosGeral.push({foto:"",link:""});
+  renderAnunciosGeral();setDirty(true);
+}
+function delG(i){if(!confirm("Remover esta imagem da Publicidade Geral?"))return;anunciosGeral.splice(i,1);renderAnunciosGeral();setDirty(true)}
+function moveG(i,dir){var ni=i+dir;if(ni<0||ni>=anunciosGeral.length)return;var t=anunciosGeral[i];anunciosGeral[i]=anunciosGeral[ni];anunciosGeral[ni]=t;renderAnunciosGeral();setDirty(true)}
+
 /* ---- RENDER ANÚNCIOS ---- */
 function renderAnuncios(){
   var tb=$("tb-anu");
@@ -610,7 +668,7 @@ async function init(){
   $("setup").style.display="none";$("painel").style.display="flex";
   if(!token()){
     var loaded=await loadPublicData();
-    if(!loaded){$("hstatus").textContent="";renderNoticias();renderAnuncios();}
+    if(!loaded){$("hstatus").textContent="";renderNoticias();renderAnuncios();renderAnunciosGeral();}
     toast("Modo visualização: informe um Token GitHub ao entrar para publicar.","ok");
     return;
   }
@@ -625,7 +683,7 @@ async function init(){
       toast("Token expirado ou inválido — notícias carregadas só para visualização. Clique em Sair para atualizar o token.","err");
     }else if(es.includes("404")){
       toast("Nenhum conteúdo publicado ainda. Adicione notícias!","ok");
-      renderNoticias();renderAnuncios();
+      renderNoticias();renderAnuncios();renderAnunciosGeral();
     }else{
       await loadPublicData();
       toast("Aviso: "+e.message,"err");
